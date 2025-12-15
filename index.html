@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Rectángulo en infinitos triángulos</title>
+<style>
+    body {
+        background: #0f0f0f;
+        color: white;
+        font-family: Arial, sans-serif;
+        text-align: center;
+        margin: 0;
+        padding: 20px;
+    }
+
+    canvas {
+        background: #111;
+        border: 1px solid #555;
+        margin-top: 15px;
+    }
+
+    input {
+        width: 300px;
+    }
+</style>
+</head>
+<body>
+
+<h2>Rectángulo dividido en infinitos triángulos</h2>
+<p>
+Aumenta el número de divisiones. Conceptualmente, al crecer sin límite,
+el rectángulo se descompone en infinitos triángulos.
+</p>
+
+<input type="range" min="1" max="500" value="10" id="slider">
+<br>
+<span id="value">10</span> triángulos
+
+<br><br>
+<canvas id="canvas" width="600" height="350"></canvas>
+
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+const slider = document.getElementById("slider");
+const value = document.getElementById("value");
+
+function draw(n) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const x0 = 100;
+    const y0 = 50;
+    const w = 400;
+    const h = 250;
+
+    // Rectángulo base
+    ctx.strokeStyle = "white";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x0, y0, w, h);
+
+    // Triángulos
+    for (let i = 0; i < n; i++) {
+        const t1 = i / n;
+        const t2 = (i + 1) / n;
+
+        const x1 = x0 + w * t1;
+        const x2 = x0 + w * t2;
+
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y0 + h);
+        ctx.lineTo(x2, y0 + h);
+        ctx.closePath();
+
+        ctx.strokeStyle = `hsl(${i * 360 / n}, 80%, 60%)`;
+        ctx.stroke();
+    }
+}
+
+slider.addEventListener("input", () => {
+    value.textContent = slider.value;
+    draw(slider.value);
+});
+
+draw(slider.value);
+</script>
+
+</body>
+</html>
