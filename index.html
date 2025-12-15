@@ -1,93 +1,179 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="es">
 <head>
-<meta charset="UTF-8">
-<title>Rectángulo en triangulación fractal</title>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Triangulación recursiva (diagonales alternas)</title>
 <style>
-  body {
-    margin: 0;
-    background: #0b0b0b;
-    color: #eee;
-    font-family: Arial, sans-serif;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-  }
-
-  canvas {
-    background: #111;
-    border: 1px solid #444;
-    margin-top: 15px;
-  }
+  :root{ --bg:#071021; --panel:#081827; --muted:#9aa6b2; }
+  html,body{ height:100%; margin:0; background:linear-gradient(#04101a,#071021); color:#e9f0f6; font-family:Inter,system-ui,Arial; display:flex; align-items:center; justify-content:center; }
+  .wrap{ width:960px; max-width:95vw; padding:18px; box-sizing:border-box; }
+  header{ display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px; }
+  h1{ font-size:18px; margin:0; }
+  .controls{ display:flex; gap:10px; align-items:center; color:var(--muted); flex-wrap:wrap; }
+  input[type="range"]{ width:220px; }
+  canvas{ width:100%; height:560px; background:linear-gradient(#051426,#031021); border-radius:8px; display:block; margin-top:12px; border:1px solid rgba(255,255,255,0.03); }
+  .note{ margin-top:8px; color:var(--muted); font-size:13px; }
+  button{ background:#0b3145; color:#dff7ff; border:0; padding:6px 10px; border-radius:6px; cursor:pointer; }
+  @media (max-width:720px){ canvas{ height:420px; } }
 </style>
 </head>
 <body>
+  <div class="wrap">
+    <header>
+      <h1>Rectángulo → triangulación recursiva (diagonales alternas)</h1>
+      <div class="controls">
+        <label>Profundidad <span id="depthLabel">5</span></label>
+        <input id="depth" type="range" min="0" max="10" value="5" />
+        <label>Hue</label>
+        <input id="hue" type="range" min="0" max="360" value="200" />
+        <button id="reset">Reset</button>
+      </div>
+    </header>
 
-<h2>Rectángulo dividido recursivamente en triángulos</h2>
-<label>
-  Profundidad:
-  <input type="range" min="0" max="9" value="4" id="depth">
-  <span id="dval">4</span>
-</label>
-
-<canvas id="cv" width="700" height="450"></canvas>
+    <canvas id="canvas" width="900" height="560" aria-label="Canvas de triangulacion"></canvas>
+    <div class="note">
+      Regla: nivel 0 = diagonal inicial A→C (izq→der). Cada nivel siguiente alterna la orientación del corte.
+      Profundidades altas generan muchas subdivisiones y pueden consumir CPU (máx recomendado 10).
+    </div>
+  </div>
 
 <script>
-const canvas = document.getElementById("cv");
-const ctx = canvas.getContext("2d");
-const depthSlider = document.getElementById("depth");
-const dval = document.getElementById("dval");
+(() => {
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const depthInput = document.getElementById('depth');
+  const depthLabel = document.getElementById('depthLabel');
+  const hueInput = document.getElementById('hue');
+  const resetBtn = document.getElementById('reset');
 
-// Dibuja un triángulo
-function drawTriangle(a, b, c, depth) {
-  if (depth === 0) {
+  let dpr = Math.min(window.devicePixelRatio || 1, 2);
+  function fitCanvas(){
+    const w = canvas.clientWidth || 900;
+    const h = canvas.clientHeight || 560;
+    canvas.width = Math.floor(w * dpr);
+    canvas.height = Math.floor(h * dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+  }
+  window.addEventListener('resize', () => { fitCanvas(); draw(); });
+  fitCanvas();
+
+  // helpers
+  function mid(p,q){ return { x: (p.x+q.x)/2, y: (p.y+q.y)/2 }; }
+  function drawTriStroke(a,b,c, lineWidth=0.6){
     ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.lineTo(b.x, b.y);
-    ctx.lineTo(c.x, c.y);
-    ctx.closePath();
+    ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.lineTo(c.x,c.y); ctx.closePath();
+    ctx.lineWidth = lineWidth;
     ctx.stroke();
-    return;
+  }
+  function fillTri(a,b,c, color){
+    ctx.beginPath();
+    ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.lineTo(c.x,c.y); ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
   }
 
-  // Elegimos una diagonal: del vértice A al punto medio de BC
-  const m = {
-    x: (b.x + c.x) / 2,
-    y: (b.y + c.y) / 2
-  };
+  // Recursiva con alternancia de orientación
+  // orientation: 0 => conectar v1 -> midpoint(v2,v3)
+  // orientation: 1 => conectar v2 -> midpoint(v1,v3)
+  function subdivide(v1,v2,v3, level, maxLevel, orientation, hue){
+    if(level === maxLevel){
+      // color según nivel (más claro en niveles bajos)
+      const t = maxLevel===0 ? 1 : (level / (maxLevel));
+      const light = 60 - t*18; // 60..42
+      const sat = 70;
+      const color = `hsl(${(hue + level*8) % 360} ${sat}% ${light}%)`;
+      fillTri(v1,v2,v3, color);
+      ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+      drawTriStroke(v1,v2,v3, 0.6);
+      return;
+    }
 
-  // Subdividimos el triángulo en dos
-  drawTriangle(a, b, m, depth - 1);
-  drawTriangle(a, m, c, depth - 1);
-}
+    if(orientation === 0){
+      // cortar desde v1 al midpoint de v2-v3
+      const m = mid(v2, v3);
+      // opcional: dibujar la diagonal visible
+      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(v1.x,v1.y); ctx.lineTo(m.x,m.y); ctx.stroke();
 
-function draw(depth) {
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.strokeStyle = "white";
-  ctx.lineWidth = 1;
+      // recursión en los dos sub-triángulos; alternamos orientación
+      subdivide(v1, v2, m, level+1, maxLevel, 1 - orientation, hue);
+      subdivide(v1, m, v3, level+1, maxLevel, 1 - orientation, hue);
+    } else {
+      // orientation === 1: cortar desde v2 al midpoint de v1-v3
+      const m = mid(v1, v3);
+      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(v2.x,v2.y); ctx.lineTo(m.x,m.y); ctx.stroke();
 
-  // Rectángulo base
-  const x = 100, y = 60, w = 500, h = 300;
+      subdivide(v2, v1, m, level+1, maxLevel, 1 - orientation, hue);
+      subdivide(v2, m, v3, level+1, maxLevel, 1 - orientation, hue);
+    }
+  }
 
-  // Dos triángulos iniciales
-  const A = { x: x,     y: y };
-  const B = { x: x+w,   y: y };
-  const C = { x: x+w,   y: y+h };
-  const D = { x: x,     y: y+h };
+  function draw(){
+    fitCanvas();
+    // fondo
+    ctx.fillStyle = '#041020';
+    ctx.fillRect(0,0,canvas.width/dpr, canvas.height/dpr);
 
-  // Partimos el rectángulo en 2 triángulos
-  drawTriangle(A, B, C, depth);
-  drawTriangle(A, C, D, depth);
-}
+    const hue = parseInt(hueInput.value,10);
+    const maxDepth = parseInt(depthInput.value,10);
 
-depthSlider.addEventListener("input", () => {
-  dval.textContent = depthSlider.value;
-  draw(+depthSlider.value);
-});
+    // rectángulo base (centrado con márgenes)
+    const margin = 36;
+    const W = canvas.width/dpr - 2*margin;
+    const H = canvas.height/dpr - 2*margin;
+    // ajustar para mantener ratio agradable (usar todo el ancho)
+    const rectW = Math.min(W, H * (4/3));
+    const rectH = Math.min(H, rectW * (3/4));
+    const x = (canvas.width/dpr - rectW) / 2;
+    const y = (canvas.height/dpr - rectH) / 2;
 
-draw(+depthSlider.value);
+    // vértices A (top-left), B (top-right), C (bot-right), D (bot-left)
+    const A = { x: x,          y: y };
+    const B = { x: x + rectW, y: y };
+    const C = { x: x + rectW, y: y + rectH };
+    const D = { x: x,          y: y + rectH };
+
+    // primera diagonal: A -> C (izquierda→derecha)  (nivel 0)
+    // produce dos triángulos: (A,B,C) y (A,C,D)
+    // Para que la alternancia por niveles funcione, llamamos a subdivide con
+    // orientation = 0 en el primer nivel (ya usada la diagonal A→C),
+    // y la subdivisión interna empezará con orientation flipped (1) en el siguiente recusive call.
+    ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+    ctx.lineWidth = 1.25;
+    // marcar rectángulo contorno
+    ctx.beginPath();
+    ctx.rect(x, y, rectW, rectH);
+    ctx.stroke();
+
+    // dibujar los dos triángulos iniciales recursivamente
+    // Nota: la "primera diagonal" ya está visualmente (A->C). Ahora subdividimos con nivel inicial = 0
+    // y orientation = 0 (esto indica que el primer corte dentro de cada triángulo usará la regla orientation=0,
+    // pero al entrar en la recursión la orientación se invertirá).
+    subdivide(A, B, C, 0, maxDepth, 0, hue);
+    subdivide(A, C, D, 0, maxDepth, 0, hue);
+  }
+
+  // UI
+  depthInput.addEventListener('input', () => {
+    depthLabel.textContent = depthInput.value;
+    draw();
+  });
+  hueInput.addEventListener('input', () => draw());
+  resetBtn.addEventListener('click', () => {
+    depthInput.value = 5; hueInput.value = 200;
+    depthLabel.textContent = 5;
+    draw();
+  });
+
+  // inicial
+  depthLabel.textContent = depthInput.value;
+  draw();
+})();
 </script>
-
 </body>
 </html>
 
