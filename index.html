@@ -1,89 +1,372 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="es">
 <head>
-<meta charset="UTF-8">
-<title>Rectángulo en infinitos triángulos</title>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Triángulo fractal (simétrico) — Sierpinski</title>
 <style>
-    body {
-        background: #0f0f0f;
-        color: white;
-        font-family: Arial, sans-serif;
-        text-align: center;
-        margin: 0;
-        padding: 20px;
-    }
-
-    canvas {
-        background: #111;
-        border: 1px solid #555;
-        margin-top: 15px;
-    }
-
-    input {
-        width: 300px;
-    }
+  :root{
+    --bg:#0b0b0d;
+    --panel:#0f1720;
+    --accent:#5eead4;
+    --muted:#9ca3af;
+  }
+  html,body{
+    height:100%;
+    margin:0;
+    font-family: Inter, Roboto, Arial, sans-serif;
+    background:linear-gradient(180deg,var(--bg),#071021 120%);
+    color:#e6eef6;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
+  .card{
+    width:960px;
+    max-width:95vw;
+    background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+    border-radius:14px;
+    padding:18px;
+    box-shadow:0 8px 30px rgba(2,6,23,0.6);
+    display:grid;
+    grid-template-columns: 1fr 320px;
+    gap:18px;
+    align-items:start;
+  }
+  .left{
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+  }
+  canvas{
+    background:linear-gradient(180deg,#071227,#031024 140%);
+    border-radius:8px;
+    border:1px solid rgba(255,255,255,0.04);
+    width:100%;
+    height:640px;
+    display:block;
+  }
+  .controls{
+    padding:10px;
+    background: rgba(255,255,255,0.02);
+    border-radius:10px;
+    border:1px solid rgba(255,255,255,0.02);
+  }
+  label{ font-size:13px; color:var(--muted);}
+  .row{ display:flex; gap:8px; align-items:center; margin:8px 0;}
+  input[type="range"]{ width:100%; }
+  button, input[type="checkbox"]{
+    cursor:pointer;
+  }
+  .small{
+    font-size:13px;
+    color:var(--muted);
+  }
+  .footer{
+    font-size:13px;
+    color:var(--muted);
+    margin-top:8px;
+  }
+  .title{
+    font-weight:700;
+    font-size:18px;
+    margin-bottom:2px;
+  }
+  .muted{
+    color:var(--muted);
+  }
+  @media (max-width:920px){
+    .card{ grid-template-columns: 1fr; }
+    canvas{ height:520px; }
+  }
 </style>
 </head>
 <body>
+  <div class="card" role="main">
+    <div class="left">
+      <div>
+        <div class="title">Triángulo fractal simétrico</div>
+        <div class="small muted">
+          Fractal tipo <strong>Sierpinski</strong>. Ajusta la profundidad para ver cómo el triángulo se parte de forma simétrica en triángulos más pequeños.
+        </div>
+      </div>
 
-<h2>Rectángulo dividido en infinitos triángulos</h2>
-<p>
-Aumenta el número de divisiones. Conceptualmente, al crecer sin límite,
-el rectángulo se descompone en infinitos triángulos.
-</p>
+      <canvas id="c" width="900" height="640" aria-label="Canvas que muestra el triángulo fractal"></canvas>
 
-<input type="range" min="1" max="500" value="10" id="slider">
-<br>
-<span id="value">10</span> triángulos
+      <div class="footer muted">
+        Consejo: profundidades 0–7 son rápidas; 8 o más puede tardar según tu CPU.
+      </div>
+    </div>
 
-<br><br>
-<canvas id="canvas" width="600" height="350"></canvas>
+    <div class="controls" aria-hidden="false">
+      <label for="depthRange">Profundidad (iteraciones): <span id="depthLabel">5</span></label>
+      <div class="row">
+        <input id="depthRange" type="range" min="0" max="9" value="5" step="1" />
+      </div>
+
+      <label for="styleSelect">Estilo de dibujo</label>
+      <div class="row">
+        <select id="styleSelect" aria-label="Estilo">
+          <option value="fill">Relleno (triángulos visibles)</option>
+          <option value="holes">Hueco central (clásico Sierpinski)</option>
+          <option value="stroke">Solo contornos</option>
+        </select>
+      </div>
+
+      <label>Color</label>
+      <div class="row">
+        <input id="hue" type="range" min="0" max="360" value="200" />
+        <div class="small muted" style="width:60px;text-align:right" id="hueLabel">200°</div>
+      </div>
+
+      <div class="row">
+        <button id="resetBtn">Reset (centrar)</button>
+        <button id="invertBtn">Invertir colores</button>
+      </div>
+
+      <div class="row">
+        <label><input id="auto" type="checkbox" /> Auto animar profundidad</label>
+      </div>
+
+      <div class="row">
+        <label class="small muted">Tiempo por paso (ms)</label>
+        <input id="interval" type="number" min="50" max="2000" step="50" value="400" style="width:110px" />
+      </div>
+
+      <div style="margin-top:10px" class="small muted">
+        Explicación breve: el algoritmo toma un triángulo y lo divide simétricamente en 3 triángulos en cada paso — quitando el triángulo central produce el famoso Sierpinski. Aquí puedes ver ambas variantes.
+      </div>
+    </div>
+  </div>
 
 <script>
-const canvas = document.getElementById("canvas");
-const ctx = canvas.getContext("2d");
-const slider = document.getElementById("slider");
-const value = document.getElementById("value");
+(() => {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const depthRange = document.getElementById('depthRange');
+  const depthLabel = document.getElementById('depthLabel');
+  const styleSelect = document.getElementById('styleSelect');
+  const hueSlider = document.getElementById('hue');
+  const hueLabel = document.getElementById('hueLabel');
+  const auto = document.getElementById('auto');
+  const intervalInput = document.getElementById('interval');
+  const resetBtn = document.getElementById('resetBtn');
+  const invertBtn = document.getElementById('invertBtn');
 
-function draw(n) {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+  let width = canvas.width;
+  let height = canvas.height;
+  let bg = '#031024';
+  let fg = '#e6eef6';
+  let ticking = false;
 
-    const x0 = 100;
-    const y0 = 50;
-    const w = 400;
-    const h = 250;
+  // Ajusta para pantallas de diferentes DPR
+  function resizeCanvas(){
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    const rectW = canvas.clientWidth;
+    const rectH = canvas.clientHeight;
+    canvas.width = Math.floor(rectW * ratio);
+    canvas.height = Math.floor(rectH * ratio);
+    canvas.style.width = rectW + 'px';
+    canvas.style.height = rectH + 'px';
+    ctx.setTransform(ratio,0,0,ratio,0,0);
+    width = canvas.width / ratio;
+    height = canvas.height / ratio;
+    draw();
+  }
+  window.addEventListener('resize', () => { resizeCanvas(); });
 
-    // Rectángulo base
-    ctx.strokeStyle = "white";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(x0, y0, w, h);
-
-    // Triángulos
-    for (let i = 0; i < n; i++) {
-        const t1 = i / n;
-        const t2 = (i + 1) / n;
-
-        const x1 = x0 + w * t1;
-        const x2 = x0 + w * t2;
-
-        ctx.beginPath();
-        ctx.moveTo(x0, y0);
-        ctx.lineTo(x1, y0 + h);
-        ctx.lineTo(x2, y0 + h);
-        ctx.closePath();
-
-        ctx.strokeStyle = `hsl(${i * 360 / n}, 80%, 60%)`;
-        ctx.stroke();
+  // util: dibuja un triángulo por vértices
+  function drawTriangle(ax,ay,bx,by,cx,cy, mode, fillStyle, strokeStyle, lineWidth=1) {
+    ctx.beginPath();
+    ctx.moveTo(ax,ay);
+    ctx.lineTo(bx,by);
+    ctx.lineTo(cx,cy);
+    ctx.closePath();
+    if(mode === 'fill') {
+      ctx.fillStyle = fillStyle;
+      ctx.fill();
+    } else if(mode === 'stroke') {
+      ctx.strokeStyle = strokeStyle;
+      ctx.lineWidth = lineWidth;
+      ctx.stroke();
+    } else if(mode === 'both') {
+      ctx.fillStyle = fillStyle;
+      ctx.fill();
+      ctx.strokeStyle = strokeStyle;
+      ctx.lineWidth = lineWidth;
+      ctx.stroke();
     }
-}
+  }
 
-slider.addEventListener("input", () => {
-    value.textContent = slider.value;
-    draw(slider.value);
-});
+  // Recursiva: dibuja el Sierpinski / partición simétrica
+  function sierpinski(ax,ay,bx,by,cx,cy, depth, options){
+    // Si depth == 0: dibujar triángulo base
+    if(depth === 0){
+      const color = `hsl(${options.hue} ${options.sat}% ${options.light}%)`;
+      if(options.style === 'stroke'){
+        drawTriangle(ax,ay,bx,by,cx,cy,'stroke',null, color, Math.max(0.5, 1));
+      } else {
+        drawTriangle(ax,ay,bx,by,cx,cy,'fill', color, null);
+        if(options.style === 'both'){
+          drawTriangle(ax,ay,bx,by,cx,cy,'stroke',null,'#00000020',0.5);
+        }
+      }
+      return;
+    }
 
-draw(slider.value);
+    // Calcular midpoints
+    const abx = (ax + bx) / 2, aby = (ay + by) / 2;
+    const bcx = (bx + cx) / 2, bcy = (by + cy) / 2;
+    const cax = (cx + ax) / 2, cay = (cy + ay) / 2;
+
+    // Si estilo 'holes' queremos quitar el triángulo central: dibujamos los 3 triángulos exteriores recursivamente
+    if(options.style === 'holes'){
+      sierpinski(ax,ay, abx,aby, cax,cay, depth-1, options);
+      sierpinski(abx,aby, bx,by, bcx,bcy, depth-1, options);
+      sierpinski(cax,cay, bcx,bcy, cx,cy, depth-1, options);
+      return;
+    }
+
+    // Si estilo 'fill' (o 'stroke' pero con simetría): dividimos en 3 triángulos y los dibujamos recursivamente
+    sierpinski(ax,ay, abx,aby, cax,cay, depth-1, options);
+    sierpinski(abx,aby, bx,by, bcx,bcy, depth-1, options);
+    sierpinski(cax,cay, bcx,bcy, cx,cy, depth-1, options);
+
+    // Para efecto visual: si queremos contorno del triángulo central en 'fill' colocamos un pequeño borde
+    if(options.drawCentralBorder && depth === 1){
+      ctx.beginPath();
+      ctx.moveTo(abx,aby);
+      ctx.lineTo(bcx,bcy);
+      ctx.lineTo(cax,cay);
+      ctx.closePath();
+      ctx.strokeStyle = '#00000055';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }
+
+  function clear(){
+    ctx.fillStyle = bg;
+    ctx.fillRect(0,0,width,height);
+  }
+
+  function draw(){
+    // Parámetros
+    const depth = parseInt(depthRange.value,10);
+    depthLabel.textContent = depth;
+    const hue = parseInt(hueSlider.value,10);
+    hueLabel.textContent = hue + '°';
+
+    clear();
+
+    // Triángulo equilátero centrado
+    // Margen
+    const margin = Math.min(width, height) * 0.06;
+    const usableW = width - 2*margin;
+    const size = Math.min(usableW, height - 2*margin);
+    // Coordenadas triángulo apuntando hacia arriba (equilátero)
+    const centerX = width / 2;
+    const topY = margin + (height - 2*margin - size * Math.sqrt(3)/2) / 2;
+    const ax = centerX;
+    const ay = topY;
+    const bx = centerX - size / 2;
+    const by = topY + size * Math.sqrt(3) / 2;
+    const cx = centerX + size / 2;
+    const cy = by;
+
+    // Opciones de dibujo
+    const style = styleSelect.value;
+    const options = {
+      style: style === 'stroke' ? 'stroke' : (style === 'holes' ? 'holes' : 'fill'),
+      hue: hue,
+      sat: 78,
+      light: 58,
+      drawCentralBorder: true
+    };
+
+    // Si style es 'fill', vamos a colorear cada triángulo en función de la profundidad actual
+    // Implementación simple: antes de recursión, rellenamos el triángulo base con un suave degradado
+    if(options.style === 'fill'){
+      // Pintar triángulo base con degradado radial aproximado
+      const grad = ctx.createLinearGradient(0, ay, 0, by);
+      grad.addColorStop(0, `hsl(${hue} 80% 65%)`);
+      grad.addColorStop(1, `hsl(${(hue+40)%360} 60% 35%)`);
+      // Para evitar que el recursivo sobreescriba formas mezcladas, simplemente dejar que la recursión pinte
+      // alternativamente hacemos un primer fill del triángulo base tenue
+      drawTriangle(ax,ay,bx,by,cx,cy,'fill', grad, null);
+    }
+
+    // Llamada recursiva
+    // Para intentar colorear por "nivel", podemos cambiar lightness con depth. Pasaremos opciones con hue alterado
+    const recursiveOptions = {
+      ...options,
+      // el drawRecursivo usa options.hue, pero para variar según la rama podemos dejar hue fijo
+    };
+
+    // Invocar recursión
+    sierpinski(ax,ay,bx,by,cx,cy, depth, recursiveOptions);
+
+    // Si estilo stroke, dibujar el contorno grande para marco
+    if(options.style === 'stroke'){
+      ctx.strokeStyle = `hsl(${hue} 40% 75%)`;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(ax,ay); ctx.lineTo(bx,by); ctx.lineTo(cx,cy); ctx.closePath();
+      ctx.stroke();
+    }
+  }
+
+  // Event handlers
+  depthRange.addEventListener('input', () => { draw(); });
+  styleSelect.addEventListener('change', () => { draw(); });
+  hueSlider.addEventListener('input', () => { draw(); });
+  invertBtn.addEventListener('click', () => {
+    // intercambiar bg/fg
+    const t = bg; bg = fg; fg = t;
+    draw();
+  });
+  resetBtn.addEventListener('click', () => {
+    depthRange.value = 5;
+    hueSlider.value = 200;
+    styleSelect.value = 'fill';
+    depthLabel.textContent = '5';
+    hueLabel.textContent = '200°';
+    bg = '#031024';
+    fg = '#e6eef6';
+    draw();
+  });
+
+  // Auto animation loop
+  let animInterval = parseInt(intervalInput.value,10);
+  intervalInput.addEventListener('input', () => {
+    animInterval = parseInt(intervalInput.value,10);
+  });
+  let animId = null;
+  let animDepth = parseInt(depthRange.value,10);
+  let animDir = 1;
+  function startAuto(){
+    stopAuto();
+    animId = setInterval(() => {
+      animDepth += animDir;
+      const maxD = parseInt(depthRange.max,10);
+      if(animDepth >= maxD){ animDepth = maxD; animDir = -1; }
+      if(animDepth <= 0){ animDepth = 0; animDir = 1; }
+      depthRange.value = animDepth;
+      depthLabel.textContent = animDepth;
+      draw();
+    }, animInterval);
+  }
+  function stopAuto(){ if(animId !== null){ clearInterval(animId); animId = null; } }
+  auto.addEventListener('change', () => {
+    if(auto.checked) startAuto(); else stopAuto();
+  });
+
+  // Inicializar y redimensionar
+  resizeCanvas();
+  // por seguridad: dibujar de nuevo en carga completa
+  window.addEventListener('load', () => { resizeCanvas(); draw(); });
+
+})();
 </script>
-
 </body>
 </html>
